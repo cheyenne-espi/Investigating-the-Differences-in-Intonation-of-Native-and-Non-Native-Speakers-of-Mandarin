@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>F0 Full Sentence Viewer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        label {
+            font-weight: bold;
+            color: #555;
+        }
+        
+        select, input[type="file"] {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .navigation {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        .chart-container {
+            height: 600px;
+            margin: 20px 0;
+        }
+        
+        .info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .legend-custom {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+        
+        .sentence-display {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        .participant-count {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .show-individual {
+            margin-left: 20px;
+        }
+        
+        .syllable-boundaries {
+            display: flex;
+            gap: 15px;
+            margin: 10px 0;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .syllable-boundary {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .syllable-boundary .color-box {
+            width: 15px;
+            height: 15px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>F0 Full Sentence Analysis</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="fileInput">Upload Excel File:</label>
+                <input type="file" id="fileInput" accept=".xlsx,.xls">
+            </div>
+            
+            <div class="control-group">
+                <label for="toneSelect">Tone:</label>
+                <select id="toneSelect">
+                    <option value="">Select tone...</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="sentenceSelect">Sentence Type:</label>
+                <select id="sentenceSelect">
+                    <option value="all">All Types</option>
+                    <option value="d">Declarative</option>
+                    <option value="dq">Declarative Question</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="participantSelect">Participant:</label>
+                <select id="participantSelect">
+                    <option value="all">All Participants</option>
+                </select>
+            </div>
+            
+            <div class="control-group show-individual">
+                <label>
+                    <input type="checkbox" id="showIndividual" checked> Show Individual Lines
+                </label>
+            </div>
+            
+            <div class="navigation">
+                <button id="prevBtn">← Previous Tone</button>
+                <button id="nextBtn">Next Tone →</button>
+            </div>
+        </div>
+        
+        <div id="status" class="status" style="display: none;"></div>
+        
+        <div class="info" id="currentInfo">
+            <div>Upload your F0 Excel file to begin analysis</div>
+        </div>
+        
+        <div class="syllable-boundaries" id="syllableBoundaries" style="display: none;">
+            <!-- Syllable boundaries will be populated dynamically -->
+        </div>
+        
+        <div class="legend-custom" id="legendCustom" style="display: none;">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #28a745;"></div>
+                <span>Native (N)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #007bff;"></div>
+                <span>Advanced (A)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #dc3545;"></div>
+                <span>Intermediate (I)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ffc107;"></div>
+                <span>Low (L)</span>
+            </div>
+        </div>
+        
+        <div class="chart-container">
+            <canvas id="chart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        class F0SentenceViewer {
+            constructor() {
+                this.data = [];
+                this.tones = [];
+                this.currentToneIndex = 0;
+                this.chart = null;
+                
+                this.colors = {
+                    'N': '#28a745', // Native - Green
+                    'A': '#007bff', // Advanced - Blue  
+                    'I': '#dc3545', // Intermediate - Red
+                    'L': '#ffc107'  // Low - Yellow
+                };
+                
+                this.syllableColors = [
+                    '#ff6b6b', // Syllable 1 - Red
+                    '#4ecdc4', // Syllable 2 - Teal
+                    '#45b7d1', // Syllable 3 - Blue
+                    '#96ceb4', // Syllable 4 - Green
+                    '#ffeaa7', // Syllable 5 - Yellow
+                    '#dda0dd', // Syllable 6 - Purple
+                    '#ffa07a', // Syllable 7 - Light Salmon
+                    '#98d8c8'  // Syllable 8 - Mint
+                ];
+                
+                this.init();
+            }
+            
+            init() {
+                this.setupEventListeners();
+                this.initChart();
+            }
+            
+            setupEventListeners() {
+                document.getElementById('fileInput').addEventListener('change', (e) => this.loadFile(e));
+                document.getElementById('toneSelect').addEventListener('change', () => this.updateChart());
+                document.getElementById('sentenceSelect').addEventListener('change', () => this.updateChart());
+                document.getElementById('showIndividual').addEventListener('change', () => this.updateChart());
+                document.getElementById('participantSelect').addEventListener('change', () => this.updateChart());
+                document.getElementById('prevBtn').addEventListener('click', () => this.prevTone());
+                document.getElementById('nextBtn').addEventListener('click', () => this.nextTone());
+            }
+            
+            async loadFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                
+                this.showStatus('Loading file...', 'info');
+                
+                try {
+                    const data = await file.arrayBuffer();
+                    const workbook = XLSX.read(data);
+                    const sheetName = workbook.SheetNames[0];
+                    const rawData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1 });
+                    
+                    this.parseData(rawData);
+                    this.populateDropdowns();
+                    this.updateChart();
+                    this.showStatus(`Loaded ${this.data.length} entries successfully!`, 'success');
+                    document.getElementById('legendCustom').style.display = 'flex';
+                    
+                } catch (error) {
+                    console.error('Error:', error);
+                    this.showStatus('Error loading file. Please check the format.', 'error');
+                }
+            }
+            
+            populateParticipants() {
+                const participantSelect = document.getElementById('participantSelect');
+                participantSelect.innerHTML = '<option value="all">All Participants</option>';
+                
+                // Get unique participants with their groups
+                const participantGroups = {};
+                this.data.forEach(entry => {
+                    const key = entry.participant;
+                    if (!participantGroups[key]) {
+                        participantGroups[key] = entry.group;
+                    }
+                });
+                
+                // Sort participants by group then by participant number
+                const sortedParticipants = Object.keys(participantGroups).sort((a, b) => {
+                    const groupA = participantGroups[a];
+                    const groupB = participantGroups[b];
+                    if (groupA !== groupB) {
+                        return groupA.localeCompare(groupB);
+                    }
+                    return a.localeCompare(b);
+                });
+                
+                sortedParticipants.forEach(participant => {
+                    const option = document.createElement('option');
+                    option.value = participant;
+                    const groupLabels = {
+                        'N': 'Native',
+                        'A': 'Advanced', 
+                        'I': 'Intermediate',
+                        'L': 'Low'
+                    };
+                    option.textContent = `${participant} (${groupLabels[participantGroups[participant]] || participantGroups[participant]})`;
+                    participantSelect.appendChild(option);
+                });
+            }
+            
+            parseData(rawData) {
+                const headers = rawData[0];
+                
+                // Find the indices of word columns
+                const wordIndices = [];
+                for (let i = 0; i < headers.length; i++) {
+                    if (headers[i].startsWith('word') && headers[i].endsWith('_f0_1')) {
+                        wordIndices.push(i);
+                    }
+                }
+                
+                this.data = rawData.slice(1)
+                    .filter(row => row[0] && row[7]) // Has filename and word_count
+                    .map(row => {
+                        const entry = {
+                            filename: row[0],
+                            participant: row[1],
+                            group: row[2],
+                            target_word: row[3],
+                            sentence_type: row[4],
+                            tone: String(row[5]),
+                            sentence: row[6],
+                            word_count: row[7],
+                            words: []
+                        };
+                        
+                        // Extract F0 values for each syllable (each word represents a syllable in this context)
+                        for (let syllableIndex = 0; syllableIndex < entry.word_count; syllableIndex++) {
+                            const startCol = 8 + (syllableIndex * 10); // Each syllable has 10 F0 values
+                            const syllableF0Values = [];
+                            
+                            for (let i = 0; i < 10; i++) {
+                                const f0Value = parseFloat(row[startCol + i]);
+                                syllableF0Values.push(!isNaN(f0Value) && f0Value > 0 ? f0Value : null);
+                            }
+                            
+                            entry.words.push({
+                                index: syllableIndex + 1,
+                                f0_values: syllableF0Values
+                            });
+                        }
+                        
+                        return entry;
+                    })
+                    .filter(entry => entry.words.some(word => word.f0_values.some(f => f !== null)));
+                
+                // Get unique tones
+                this.tones = [...new Set(this.data.map(d => d.tone))].sort();
+                
+                console.log('Data loaded:', this.data.length, 'entries');
+                console.log('Tones:', this.tones);
+                console.log('Sample entry:', this.data[0]);
+            }
+            
+            populateDropdowns() {
+                const toneSelect = document.getElementById('toneSelect');
+                toneSelect.innerHTML = '<option value="">Select tone...</option>';
+                this.tones.forEach(tone => {
+                    const option = document.createElement('option');
+                    option.value = tone;
+                    option.textContent = `Tone ${tone}`;
+                    toneSelect.appendChild(option);
+                });
+                
+                if (this.tones.length > 0) {
+                    toneSelect.value = this.tones[0];
+                    this.currentToneIndex = 0;
+                }
+            }
+            
+            prevTone() {
+                if (this.tones.length === 0) return;
+                this.currentToneIndex = (this.currentToneIndex - 1 + this.tones.length) % this.tones.length;
+                document.getElementById('toneSelect').value = this.tones[this.currentToneIndex];
+                this.updateChart();
+            }
+            
+            nextTone() {
+                if (this.tones.length === 0) return;
+                this.currentToneIndex = (this.currentToneIndex + 1) % this.tones.length;
+                document.getElementById('toneSelect').value = this.tones[this.currentToneIndex];
+                this.updateChart();
+            }
+            
+            getFilteredData() {
+                const selectedTone = document.getElementById('toneSelect').value;
+                const selectedSentence = document.getElementById('sentenceSelect').value;
+                const selectedParticipant = document.getElementById('participantSelect').value;
+                
+                if (!selectedTone) return [];
+                
+                let filtered = this.data.filter(d => d.tone === selectedTone);
+                
+                if (selectedSentence !== 'all') {
+                    filtered = filtered.filter(d => d.sentence_type === selectedSentence);
+                }
+                
+                if (selectedParticipant !== 'all') {
+                    filtered = filtered.filter(d => d.participant === selectedParticipant);
+                }
+                
+                return filtered;
+            }
+            
+            getSentenceSyllables(sentence) {
+                // Extract syllables from the sentence string - each "word" represents a syllable in Chinese
+                return sentence.trim().split(/\s+/);
+            }
+            
+            initChart() {
+                const ctx = document.getElementById('chart').getContext('2d');
+                
+                this.chart = new Chart(ctx, {
+                    type: 'line',
+                    data: { datasets: [] },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            title: {
+                                display: true,
+                                text: 'F0 Contours - Full Sentence'
+                            }
+                        },
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                min: 1,
+                                title: {
+                                    display: true,
+                                    text: 'Time Points (10 points per syllable)'
+                                },
+                                ticks: {
+                                    stepSize: 10
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'F0 (Hz)'
+                                },
+                                beginAtZero: false
+                            }
+                        },
+                        elements: {
+                            point: {
+                                radius: 2
+                            },
+                            line: {
+                                tension: 0.1,
+                                borderWidth: 2
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'nearest'
+                        }
+                    }
+                });
+            }
+            
+            updateChart() {
+                const filtered = this.getFilteredData();
+                const selectedTone = document.getElementById('toneSelect').value;
+                const showIndividual = document.getElementById('showIndividual').checked;
+                
+                if (!this.chart || !selectedTone) return;
+                
+                // Get sentence info
+                const sampleEntry = filtered.length > 0 ? filtered[0] : null;
+                const sentence = sampleEntry ? sampleEntry.sentence : '';
+                const sentenceSyllables = sampleEntry ? this.getSentenceSyllables(sentence) : [];
+                
+                // Update info display
+                const groupCounts = this.getGroupCounts(filtered);
+                document.getElementById('currentInfo').innerHTML = `
+                    <div>
+                        <div class="sentence-display">Full Sentence: ${sentence} (Tone ${selectedTone})</div>
+                        <div class="participant-count">${filtered.length} total participants</div>
+                    </div>
+                    <div class="participant-count">
+                        N: ${groupCounts.N}, A: ${groupCounts.A}, I: ${groupCounts.I}, L: ${groupCounts.L}
+                    </div>
+                `;
+                
+                // Update syllable boundaries display
+                this.updateSyllableBoundaries(sentenceSyllables);
+                
+                // Create datasets
+                const datasets = [];
+                let allF0Values = [];
+                
+                if (showIndividual) {
+                    // Show individual participant lines
+                    filtered.forEach((entry, index) => {
+                        const allF0Points = [];
+                        let timePoint = 1;
+                        
+                        // Combine all syllables into one continuous line
+                        entry.words.forEach(syllable => {
+                            syllable.f0_values.forEach(f0 => {
+                                if (f0 !== null) {
+                                    allF0Points.push({ x: timePoint, y: f0 });
+                                    allF0Values.push(f0);
+                                }
+                                timePoint++;
+                            });
+                        });
+                        
+                        if (allF0Points.length > 0) {
+                            datasets.push({
+                                label: `${entry.group}${entry.participant} (${entry.sentence_type})`,
+                                data: allF0Points,
+                                borderColor: this.colors[entry.group] || '#666',
+                                backgroundColor: (this.colors[entry.group] || '#666') + '30',
+                                fill: false,
+                                tension: 0.2,
+                                pointRadius: 2,
+                                pointHoverRadius: 4,
+                                borderDash: entry.sentence_type === 'dq' ? [5, 5] : []
+                            });
+                        }
+                    });
+                } else {
+                    // Show group averages
+                    const groupData = {};
+                    filtered.forEach(entry => {
+                        if (!groupData[entry.group]) {
+                            groupData[entry.group] = [];
+                        }
+                        groupData[entry.group].push(entry);
+                    });
+                    
+                    Object.keys(groupData).forEach(group => {
+                        const entries = groupData[group];
+                        const avgF0 = this.calculateGroupAverageSentence(entries);
+                        
+                        if (avgF0.length > 0) {
+                            avgF0.forEach(f0 => {
+                                if (!isNaN(f0)) {
+                                    allF0Values.push(f0);
+                                }
+                            });
+                            
+                            datasets.push({
+                                label: `${this.getGroupLabel(group)} (n=${entries.length})`,
+                                data: avgF0.map((f0, i) => ({ x: i + 1, y: f0 })),
+                                borderColor: this.colors[group] || '#666',
+                                backgroundColor: (this.colors[group] || '#666') + '20',
+                                fill: false,
+                                tension: 0.2,
+                                pointRadius: 3,
+                                pointHoverRadius: 5,
+                                borderWidth: 3,
+                                borderDash: entries.some(e => e.sentence_type === 'dq') ? [5, 5] : []
+                            });
+                        }
+                    });
+                }
+                
+                // Calculate y-axis range with 60 Hz padding
+                if (allF0Values.length > 0) {
+                    const minF0 = Math.min(...allF0Values);
+                    const maxF0 = Math.max(...allF0Values);
+                    this.chart.options.scales.y.min = minF0 - 60;
+                    this.chart.options.scales.y.max = maxF0 + 60;
+                } else {
+                    // Reset to default if no data
+                    delete this.chart.options.scales.y.min;
+                    delete this.chart.options.scales.y.max;
+                }
+                
+                // Update x-axis max based on sentence length (syllables)
+                const maxTimePoints = sampleEntry ? sampleEntry.word_count * 10 : 40;
+                this.chart.options.scales.x.max = maxTimePoints;
+                
+                this.chart.data.datasets = datasets;
+                this.chart.options.plugins.title.text = `${sentence} (Tone ${selectedTone}) - Full Sentence F0 Contours by Syllable`;
+                this.chart.update();
+            }
+            
+            updateSyllableBoundaries(syllables) {
+                const boundariesDiv = document.getElementById('syllableBoundaries');
+                
+                if (syllables.length === 0) {
+                    boundariesDiv.style.display = 'none';
+                    return;
+                }
+                
+                boundariesDiv.style.display = 'flex';
+                boundariesDiv.innerHTML = '';
+                
+                syllables.forEach((syllable, index) => {
+                    const startPoint = (index * 10) + 1;
+                    const endPoint = (index + 1) * 10;
+                    
+                    const syllableDiv = document.createElement('div');
+                    syllableDiv.className = 'syllable-boundary';
+                    syllableDiv.innerHTML = `
+                        <div class="color-box" style="background: ${this.syllableColors[index % this.syllableColors.length]};"></div>
+                        <span>${syllable} (${startPoint}-${endPoint})</span>
+                    `;
+                    boundariesDiv.appendChild(syllableDiv);
+                });
+            }
+            
+            getGroupCounts(data) {
+                const counts = { N: 0, A: 0, I: 0, L: 0 };
+                data.forEach(entry => {
+                    if (counts.hasOwnProperty(entry.group)) {
+                        counts[entry.group]++;
+                    }
+                });
+                return counts;
+            }
+            
+            calculateGroupAverageSentence(entries) {
+                if (entries.length === 0) return [];
+                
+                // Calculate the maximum sentence length in time points
+                const maxLength = Math.max(...entries.map(entry => entry.word_count * 10));
+                const sums = Array(maxLength).fill(0);
+                const counts = Array(maxLength).fill(0);
+                
+                entries.forEach(entry => {
+                    let timePoint = 0;
+                    entry.words.forEach(word => {
+                        word.f0_values.forEach(f0 => {
+                            if (timePoint < maxLength && f0 !== null) {
+                                sums[timePoint] += f0;
+                                counts[timePoint]++;
+                            }
+                            timePoint++;
+                        });
+                    });
+                });
+                
+                return sums.map((sum, i) => counts[i] > 0 ? sum / counts[i] : NaN)
+                          .filter(f => !isNaN(f));
+            }
+            
+            getGroupLabel(group) {
+                const labels = {
+                    'N': 'Native',
+                    'A': 'Advanced',
+                    'I': 'Intermediate',
+                    'L': 'Low'
+                };
+                return labels[group] || group;
+            }
+            
+            showStatus(message, type) {
+                const status = document.getElementById('status');
+                status.textContent = message;
+                status.className = `status ${type}`;
+                status.style.display = 'block';
+                
+                if (type === 'success') {
+                    setTimeout(() => {
+                        status.style.display = 'none';
+                    }, 3000);
+                }
+            }
+        }
+        
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new F0SentenceViewer();
+        });
+    </script>
+</body>
+</html>
